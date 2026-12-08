@@ -55,6 +55,18 @@ def _error_response(status=404, code="rest_no_route", message="No route"):
     return response
 
 
+def _ok_response(payload):
+    response = MagicMock()
+    response.ok = True
+    response.status_code = 200
+    response.content = json.dumps(payload).encode()
+    response.text = json.dumps(payload)
+    response.url = "https://example.com/wp-json/wp/v2/delete-test"
+    response.headers = {}
+    response.json.return_value = payload
+    return response
+
+
 class TestCliErrorsGoToStderr:
     """End to end through main(): stdout stays empty when a command fails."""
 
@@ -126,6 +138,66 @@ class TestCliErrorsGoToStderr:
         assert captured.out == ""
         assert "Error: No config found for site 'nope'." in captured.err
         assert "Available sites: mysite" in captured.err
+
+
+class TestUnexpectedDeleteResponses:
+    DELETE_COMMANDS = (
+        ("post", "delete", "5", "--force", "--site", "mysite"),
+        ("page", "delete", "6", "--force", "--site", "mysite"),
+        ("user", "delete", "7", "--reassign", "1", "--site", "mysite"),
+        ("comment", "delete", "8", "--force", "--site", "mysite"),
+        ("term", "delete", "9", "--site", "mysite"),
+    )
+
+    @pytest.mark.parametrize("argv", DELETE_COMMANDS)
+    def test_deleted_false_is_an_error(self, argv, site, capsys):
+        response = _ok_response({"deleted": False})
+
+        with patch("wpa.api.requests.request", return_value=response):
+            code = main(argv)
+
+        captured = capsys.readouterr()
+        assert code == 1
+        assert captured.out == ""
+        assert (
+            captured.err
+            == "Error: unexpected response from WordPress: {'deleted': False}\n"
+        )
+
+    SUCCESS_COMMANDS = (
+        (
+            ("post", "delete", "5", "--force", "--site", "mysite"),
+            "Post 5 deleted permanently.\n",
+        ),
+        (
+            ("page", "delete", "6", "--force", "--site", "mysite"),
+            "Page 6 deleted permanently.\n",
+        ),
+        (
+            ("user", "delete", "7", "--reassign", "1", "--site", "mysite"),
+            "User 7 deleted successfully.\n",
+        ),
+        (
+            ("comment", "delete", "8", "--force", "--site", "mysite"),
+            "Comment 8 deleted permanently.\n",
+        ),
+        (
+            ("term", "delete", "9", "--site", "mysite"),
+            "Term 9 deleted.\n",
+        ),
+    )
+
+    @pytest.mark.parametrize(("argv", "expected_stdout"), SUCCESS_COMMANDS)
+    def test_deleted_true_still_succeeds(self, argv, expected_stdout, site, capsys):
+        response = _ok_response({"deleted": True})
+
+        with patch("wpa.api.requests.request", return_value=response):
+            code = main(argv)
+
+        captured = capsys.readouterr()
+        assert code == 0
+        assert captured.out == expected_stdout
+        assert captured.err == ""
 
 
 class TestConfigErrorsGoToStderr:
