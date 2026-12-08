@@ -515,10 +515,11 @@ def _do_post_delete(args):  # pragma: no cover
         result = delete_post(client, args.id, force=args.force)
 
         if args.force:
-            if result.get("deleted"):
+            if isinstance(result, dict) and result.get("deleted") is True:
                 print(f"Post {args.id} deleted permanently.")
             else:
-                print(f"Unexpected response: {result}")
+                _error(f"Error: unexpected response from WordPress: {result}")
+                return 1
         else:
             print(f"Post {args.id} moved to trash.")
         return 0
@@ -686,10 +687,11 @@ def _do_page_delete(args):  # pragma: no cover
         result = delete_page(client, args.id, force=args.force)
 
         if args.force:
-            if result.get("deleted"):
+            if isinstance(result, dict) and result.get("deleted") is True:
                 print(f"Page {args.id} deleted permanently.")
             else:
-                print(f"Unexpected response: {result}")
+                _error(f"Error: unexpected response from WordPress: {result}")
+                return 1
         else:
             print(f"Page {args.id} moved to trash.")
         return 0
@@ -844,10 +846,11 @@ def _do_user_delete(args):  # pragma: no cover
             user_id=args.id,
             reassign=args.reassign,
         )
-        if result.get("deleted"):
+        if isinstance(result, dict) and result.get("deleted") is True:
             print(f"User {args.id} deleted successfully.")
         else:
-            print(f"Unexpected response: {result}")
+            _error(f"Error: unexpected response from WordPress: {result}")
+            return 1
         return 0
     except ValueError as e:
         _error(f"Error: {e}")
@@ -1555,10 +1558,11 @@ def _do_comment_delete(args):  # pragma: no cover
         client = WPApiClient.from_config(site_name=args.site, debug=args.debug)
         result = delete_comment(client, args.id, force=args.force)
         if args.force:
-            if result.get("deleted"):
+            if isinstance(result, dict) and result.get("deleted") is True:
                 print(f"Comment {args.id} deleted permanently.")
             else:
-                print(f"Unexpected response: {result}")
+                _error(f"Error: unexpected response from WordPress: {result}")
+                return 1
         else:
             print(f"Comment {args.id} moved to trash.")
         return 0
@@ -1734,10 +1738,11 @@ def _do_term_delete(args):  # pragma: no cover
     try:
         client = WPApiClient.from_config(site_name=args.site, debug=args.debug)
         result = delete_term(client, args.id, taxonomy=args.taxonomy)
-        if result.get("deleted"):
+        if isinstance(result, dict) and result.get("deleted") is True:
             print(f"Term {args.id} deleted.")
         else:
-            print(f"Unexpected response: {result}")
+            _error(f"Error: unexpected response from WordPress: {result}")
+            return 1
         return 0
     except ValueError as e:
         _error(f"Error: {e}")

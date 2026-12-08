@@ -249,3 +249,62 @@ def _diagnostic_prints_on_stdout(path):
 def test_no_module_prints_errors_to_stdout(path):
     """Guard: a new `print("Error: ...")` without file=sys.stderr fails here."""
     assert list(_diagnostic_prints_on_stdout(path)) == []
+
+
+def _delete_response(payload):
+    response = MagicMock()
+    response.ok = True
+    response.status_code = 200
+    response.content = json.dumps(payload).encode()
+    response.headers = {}
+    response.json.return_value = payload
+    return response
+
+
+@pytest.mark.parametrize(
+    "command, options, success_message",
+    [
+        ("post", ["--force"], "Post 7 deleted permanently."),
+        ("page", ["--force"], "Page 7 deleted permanently."),
+        ("comment", ["--force"], "Comment 7 deleted permanently."),
+        ("user", ["--reassign", "8"], "User 7 deleted successfully."),
+        ("term", ["--taxonomy", "post_tag"], "Term 7 deleted."),
+    ],
+)
+@pytest.mark.parametrize(
+    "payload, succeeds",
+    [
+        pytest.param({"deleted": False}, False, id="deleted-false"),
+        pytest.param({}, False, id="deleted-missing"),
+        pytest.param({"deleted": "false"}, False, id="deleted-string"),
+        pytest.param([], False, id="non-object"),
+        pytest.param({"deleted": True}, True, id="deleted-true"),
+    ],
+)
+def test_permanent_delete_response(
+    site, capsys, command, options, success_message, payload, succeeds
+):
+    with patch("wpa.api.requests.request", return_value=_delete_response(payload)):
+        code = main([command, "delete", "7", "--site", "mysite", *options])
+    captured = capsys.readouterr()
+
+    if succeeds:
+        assert code == 0
+        assert captured.out == f"{success_message}\n"
+        assert captured.err == ""
+    else:
+        assert code == 1
+        assert captured.out == ""
+        assert captured.err == f"Error: unexpected response from WordPress: {payload}\n"
+
+
+@pytest.mark.parametrize("command", ["post", "page", "comment"])
+def test_delete_to_trash(site, capsys, command):
+    payload = {"id": 7, "status": "trash"}
+    with patch("wpa.api.requests.request", return_value=_delete_response(payload)):
+        code = main([command, "delete", "7", "--site", "mysite"])
+    captured = capsys.readouterr()
+
+    assert code == 0
+    assert captured.out == f"{command.capitalize()} 7 moved to trash.\n"
+    assert captured.err == ""
